@@ -9,6 +9,7 @@ import moviepy
 from moviepy import ImageClip, AudioFileClip, concatenate_videoclips
 from PIL import Image
 import io
+
 st.set_page_config(
     page_title="UGC Money Agent",
     page_icon="🚀",
@@ -18,9 +19,11 @@ st.set_page_config(
 st.title("🚀 UGC MONEY AGENT")
 st.caption("Sua central inteligente de criação e vendas online")
 
+
 @st.cache_resource
 def conectar_ia():
     return genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+
 
 def gerar_ia(prompt):
     try:
@@ -32,6 +35,7 @@ def gerar_ia(prompt):
         return resposta.text
     except Exception as erro:
         return f"Não consegui gerar o conteúdo. Detalhes: {erro}"
+
 
 def gerar_audio(texto, voz):
     vozes = {
@@ -62,6 +66,7 @@ def gerar_audio(texto, voz):
     finally:
         if os.path.exists(caminho):
             os.remove(caminho)
+
 
 def criar_video(imagens, audio_bytes):
     import tempfile
@@ -115,6 +120,8 @@ def criar_video(imagens, audio_bytes):
 
         return resultado
 
+
+# MENU
 st.sidebar.title("MENU")
 
 pagina = st.sidebar.radio(
@@ -128,17 +135,26 @@ pagina = st.sidebar.radio(
     ]
 )
 
+
+# PAINEL INICIAL
 if pagina == "Painel inicial":
     st.header("Bem-vindo ao seu agente!")
-    st.write("Sua central de produção de conteúdo e oportunidades digitais.")
+    st.write(
+        "Sua central de produção de conteúdo e oportunidades digitais."
+    )
 
     col1, col2, col3 = st.columns(3)
+
     col1.metric("Investimento inicial", "R$ 0")
     col2.metric("Vídeos produzidos", "0")
     col3.metric("Vendas registradas", "0")
 
-    st.info("Primeira missão: encontrar um produto e criar seu primeiro vídeo.")
+    st.info(
+        "Primeira missão: encontrar um produto e criar seu primeiro vídeo."
+    )
 
+
+# ENCONTRAR PRODUTOS
 elif pagina == "Encontrar produtos":
     st.header("🔎 Encontrar produtos")
 
@@ -159,7 +175,6 @@ elif pagina == "Encontrar produtos":
             Você é um especialista em comércio eletrônico e TikTok Shop.
 
             Analise oportunidades de produtos para afiliados no Brasil.
-
             Categoria: {nicho}
             Preço máximo: R$ {preco}
 
@@ -175,20 +190,28 @@ elif pagina == "Encontrar produtos":
             Não invente dados de vendas, comissões ou tendências.
             Identifique o que precisa ser confirmado em pesquisa real.
             """
+
             st.markdown(gerar_ia(prompt))
 
 
-
+# CRIAR VÍDEOS UGC
 elif pagina == "Criar vídeos UGC":
     st.header("🎬 Criador de vídeos UGC")
 
     produto = st.text_input("Nome do produto")
-    descricao = st.text_area("Características e informações reais")
+
+    descricao = st.text_area(
+        "Características e informações reais"
+    )
 
     estilo = st.selectbox(
         "Estilo do vídeo",
-        ["Demonstração", "Anúncio comercial",
-         "Curiosidade", "Problema e solução"]
+        [
+            "Demonstração",
+            "Anúncio comercial",
+            "Curiosidade",
+            "Problema e solução"
+        ]
     )
 
     duracao = st.selectbox(
@@ -200,6 +223,7 @@ elif pagina == "Criar vídeos UGC":
         "Escolha a voz da narração",
         ["Masculina", "Feminina"]
     )
+
     st.divider()
     st.subheader("🖼️ Imagens do produto")
 
@@ -208,6 +232,7 @@ elif pagina == "Criar vídeos UGC":
         type=["jpg", "jpeg", "png"],
         accept_multiple_files=True
     )
+
     if st.button("Criar projeto de vídeo"):
         if produto and descricao:
             prompt = f"""
@@ -217,7 +242,6 @@ elif pagina == "Criar vídeos UGC":
             Informações: {descricao}
             Estilo: {estilo}
             Duração: {duracao}
-            Voz escolhida: {voz}
 
             Entregue:
             1. Gancho inicial.
@@ -252,7 +276,9 @@ elif pagina == "Criar vídeos UGC":
             st.session_state["texto_narracao"] = narracao
 
         else:
-            st.warning("Preencha o produto e suas informações.")
+            st.warning(
+                "Preencha o produto e suas informações."
+            )
 
     st.divider()
     st.subheader("🎙️ Gerar narração")
@@ -262,27 +288,47 @@ elif pagina == "Criar vídeos UGC":
         placeholder="A narração aparecerá aqui automaticamente...",
         key="texto_narracao"
     )
-       if st.button("🔊 Gerar áudio"):
+
+    if st.button("🔊 Gerar áudio"):
         if texto_narracao.strip():
             with st.spinner("Gerando voz..."):
                 try:
                     audio = gerar_audio(texto_narracao, voz)
+
                     st.session_state["audio_narracao"] = audio
+
                     st.audio(audio, format="audio/mp3")
+
                 except Exception as erro:
                     st.error(f"Erro ao gerar áudio: {erro}")
         else:
             st.warning("Digite o texto da narração.")
 
+
+# GERAR ROTEIROS
 elif pagina == "Gerar roteiros":
     st.header("✍️ Gerador inteligente de roteiros")
 
     produto = st.text_input("Qual produto deseja vender?")
-    publico = st.text_input("Público-alvo", "Pessoas que procuram praticidade")
-    duracao = st.selectbox("Duração", ["15 segundos", "30 segundos", "60 segundos"])
+
+    publico = st.text_input(
+        "Público-alvo",
+        "Pessoas que procuram praticidade"
+    )
+
+    duracao = st.selectbox(
+        "Duração",
+        ["15 segundos", "30 segundos", "60 segundos"]
+    )
+
     estilo = st.selectbox(
         "Estilo de venda",
-        ["Persuasivo", "Natural e espontâneo", "Curioso", "Problema e solução"]
+        [
+            "Persuasivo",
+            "Natural e espontâneo",
+            "Curioso",
+            "Problema e solução"
+        ]
     )
 
     if st.button("🚀 Gerar roteiro com IA"):
@@ -346,6 +392,7 @@ elif pagina == "Gerar roteiros":
 
             st.markdown("### Seu roteiro")
             st.markdown(resultado)
+
             st.session_state["ultimo_roteiro"] = resultado
 
             st.download_button(
@@ -353,9 +400,12 @@ elif pagina == "Gerar roteiros":
                 resultado,
                 file_name="roteiro_ugc.txt"
             )
+
         else:
             st.warning("Digite o nome do produto.")
 
+
+# MEUS PROJETOS
 elif pagina == "Meus projetos":
     st.header("📁 Meus projetos")
 
@@ -363,7 +413,10 @@ elif pagina == "Meus projetos":
         st.subheader("Último roteiro criado")
         st.markdown(st.session_state["ultimo_roteiro"])
     else:
-        st.info("Seus projetos aparecerão aqui durante esta sessão.")
+        st.info(
+            "Seus projetos aparecerão aqui durante esta sessão."
+        )
+
 
 st.divider()
 st.caption("UGC MONEY AGENT | Versão 1.1")
