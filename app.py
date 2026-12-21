@@ -11,12 +11,14 @@ from google import genai
 from PIL import Image, ImageOps, ImageDraw, ImageFont
 from moviepy import (
     ImageClip,
+    VideoClip,
     AudioFileClip,
     CompositeAudioClip,
     CompositeVideoClip,
     concatenate_videoclips,
     vfx,
 )
+
 
 # ==========================================
 # CONFIGURAÇÃO
@@ -28,8 +30,8 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("🎬 UGC MONEY AGENT 3.1")
-st.caption("Seu estúdio inteligente de criação de vídeos UGC.")
+st.title("🎬 UGC MONEY AGENT 3.2")
+st.caption("Seu estúdio inteligente de vídeos UGC.")
 
 for chave in [
     "projeto_video",
@@ -75,6 +77,7 @@ def gerar_audio(texto, voz):
     }
 
     async def criar():
+
         with tempfile.NamedTemporaryFile(
             suffix=".mp3",
             delete=False
@@ -117,10 +120,10 @@ def carregar_fonte(tamanho):
 
 
 # ==========================================
-# LEGENDAS 3.1
+# LEGENDAS
 # ==========================================
 
-def criar_legenda(texto, estilo="TikTok", tamanho=68):
+def criar_legenda(texto, estilo="TikTok", tamanho=76):
 
     largura = 1080
     altura = 300
@@ -132,7 +135,6 @@ def criar_legenda(texto, estilo="TikTok", tamanho=68):
     )
 
     desenho = ImageDraw.Draw(imagem)
-
     fonte = carregar_fonte(tamanho)
 
     palavras = texto.split()
@@ -158,7 +160,6 @@ def criar_legenda(texto, estilo="TikTok", tamanho=68):
         if destaque is None and palavras:
             destaque = palavras[-1]
 
-    # Montar linhas respeitando o tamanho
     linhas = []
     linha_atual = []
 
@@ -193,7 +194,6 @@ def criar_legenda(texto, estilo="TikTok", tamanho=68):
     for linha in linhas:
 
         medidas = []
-
         largura_total = 0
 
         for palavra in linha:
@@ -214,10 +214,10 @@ def criar_legenda(texto, estilo="TikTok", tamanho=68):
 
         for palavra, largura_palavra in medidas:
 
+            cor = "white"
+
             if estilo == "TikTok" and palavra == destaque:
                 cor = "#FFD400"
-            else:
-                cor = "white"
 
             desenho.text(
                 (x, y),
@@ -231,6 +231,62 @@ def criar_legenda(texto, estilo="TikTok", tamanho=68):
             x += largura_palavra
 
         y += altura_linha
+
+    return np.array(imagem)
+
+
+# ==========================================
+# TEXTO DE IMPACTO
+# ==========================================
+
+def criar_texto_impacto(texto):
+
+    imagem = Image.new(
+        "RGBA",
+        (1080, 400),
+        (0, 0, 0, 0)
+    )
+
+    desenho = ImageDraw.Draw(imagem)
+    fonte = carregar_fonte(82)
+
+    linhas = textwrap.wrap(texto.upper(), width=20)[:2]
+
+    alturas = []
+
+    for linha in linhas:
+        caixa = desenho.textbbox(
+            (0, 0),
+            linha,
+            font=fonte,
+            stroke_width=5
+        )
+        alturas.append(caixa[3] - caixa[1])
+
+    y = (400 - sum(alturas) - (len(linhas) - 1) * 15) // 2
+
+    for linha, altura in zip(linhas, alturas):
+
+        caixa = desenho.textbbox(
+            (0, 0),
+            linha,
+            font=fonte,
+            stroke_width=5
+        )
+
+        largura_texto = caixa[2] - caixa[0]
+        x = (1080 - largura_texto) // 2
+
+        desenho.text(
+            (x, y),
+            linha,
+            font=fonte,
+            fill="#FFD400",
+            stroke_width=5,
+            stroke_fill="#111111"
+        )
+
+        y += altura + 15
 
     return np.array(imagem)
 
@@ -254,7 +310,6 @@ def dividir_legendas(texto, duracao):
     ]
 
     total_palavras = len(palavras)
-
     legendas = []
     tempo_atual = 0
 
@@ -276,7 +331,50 @@ def dividir_legendas(texto, duracao):
 
 
 # ==========================================
-# GERAR VÍDEO
+# CRIAR CENA COM ZOOM
+# ==========================================
+
+def criar_cena(caminho, duracao, intensidade):
+
+    imagem = Image.open(caminho).convert("RGB")
+    imagem = ImageOps.fit(imagem, (1080, 1920))
+
+    zoom_maximo = intensidade / 100
+
+    def gerar_frame(t):
+
+        progresso = t / max(duracao, 0.01)
+
+        escala = 1 + zoom_maximo * progresso
+
+        largura_corte = int(1080 / escala)
+        altura_corte = int(1920 / escala)
+
+        esquerda = (1080 - largura_corte) // 2
+        topo = (1920 - altura_corte) // 2
+
+        quadro = imagem.crop((
+            esquerda,
+            topo,
+            esquerda + largura_corte,
+            topo + altura_corte
+        ))
+
+        quadro = quadro.resize(
+            (1080, 1920),
+            Image.Resampling.LANCZOS
+        )
+
+        return np.array(quadro)
+
+    return VideoClip(
+        frame_function=gerar_frame,
+        duration=duracao
+    )
+
+
+# ==========================================
+# GERAR VÍDEO COMPLETO
 # ==========================================
 
 def criar_video(
@@ -287,8 +385,10 @@ def criar_video(
     volume_musica=0.15,
     estilo_video="Dinâmico",
     estilo_legenda="TikTok",
-    tamanho_legenda=68,
-    posicao_legenda="Inferior"
+    tamanho_legenda=76,
+    posicao_legenda="Inferior",
+    intensidade=6,
+    texto_final="CONFIRA AGORA"
 ):
 
     if not imagens:
@@ -328,7 +428,6 @@ def criar_video(
             )
 
             foto.save(caminho, quality=90)
-
             caminhos.append(caminho)
 
         # Salvar narração
@@ -345,36 +444,40 @@ def criar_video(
         duracao_total = audio.duration
         duracao_cena = duracao_total / len(caminhos)
 
-        # Criar cenas
+        # Criar cenas com zoom
         for caminho in caminhos:
 
-            clip = ImageClip(caminho).with_duration(
-                duracao_cena
-            )
+            if estilo_video == "Simples":
+                imagem = ImageClip(caminho).with_duration(
+                    duracao_cena
+                )
+                clips.append(imagem)
 
-            if estilo_video == "Dinâmico":
-                clip = clip.with_effects([
-                    vfx.FadeIn(0.35)
-                ])
+            else:
+                cena = criar_cena(
+                    caminho,
+                    duracao_cena,
+                    intensidade
+                )
 
-            elif estilo_video == "Suave":
-                clip = clip.with_effects([
-                    vfx.FadeIn(0.7)
-                ])
+                if estilo_video == "Dinâmico":
+                    cena = cena.with_effects([
+                        vfx.FadeIn(0.35)
+                    ])
 
-            clips.append(clip)
+                elif estilo_video == "Suave":
+                    cena = cena.with_effects([
+                        vfx.FadeIn(0.7)
+                    ])
+
+                clips.append(cena)
 
         video_base = concatenate_videoclips(
             clips,
             method="compose"
         )
 
-        # Criar legendas
-        blocos = dividir_legendas(
-            texto,
-            duracao_total
-        )
-
+        # Posição das legendas
         posicoes = {
             "Superior": 350,
             "Centro": 800,
@@ -383,12 +486,17 @@ def criar_video(
 
         posicao_y = posicoes[posicao_legenda]
 
+        blocos = dividir_legendas(
+            texto,
+            duracao_total
+        )
+
         for bloco in blocos:
 
             imagem_legenda = criar_legenda(
                 bloco["texto"],
-                estilo=estilo_legenda,
-                tamanho=tamanho_legenda
+                estilo_legenda,
+                tamanho_legenda
             )
 
             legenda = (
@@ -400,15 +508,36 @@ def criar_video(
 
             legendas_clips.append(legenda)
 
+        camadas = [video_base] + legendas_clips
+
+        # Texto de impacto no encerramento
+        if texto_final.strip():
+
+            imagem_final = criar_texto_impacto(
+                texto_final
+            )
+
+            duracao_chamada = min(2.5, duracao_total)
+
+            chamada = (
+                ImageClip(imagem_final)
+                .with_duration(duracao_chamada)
+                .with_start(duracao_total - duracao_chamada)
+                .with_position(("center", 760))
+                .with_effects([vfx.FadeIn(0.4)])
+            )
+
+            legendas_clips.append(chamada)
+            camadas.append(chamada)
+
         video = CompositeVideoClip(
-            [video_base] + legendas_clips,
+            camadas,
             size=(1080, 1920)
         )
 
-        # Áudio principal
+        # Áudio
         faixas_audio = [audio]
 
-        # Música opcional
         if musica_bytes:
 
             caminho_musica = os.path.join(
@@ -507,7 +636,7 @@ if pagina == "Painel inicial":
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Versão", "3.1")
+    col1.metric("Versão", "3.2")
     col2.metric("Formato", "9:16")
     col3.metric("Exportação", "MP4")
 
@@ -569,7 +698,7 @@ elif pagina == "Encontrar produtos":
 
 elif pagina == "Criar vídeos UGC":
 
-    st.header("🎬 Criador de vídeos UGC 3.1")
+    st.header("🎬 Criador de vídeos UGC 3.2")
 
     produto = st.text_input(
         "Nome do produto",
@@ -758,10 +887,10 @@ elif pagina == "Criar vídeos UGC":
 
         tamanho_legenda = st.slider(
             "Tamanho das letras",
-            min_value=48,
-            max_value=100,
-            value=76,
-            step=4
+            48,
+            100,
+            76,
+            4
         )
 
         posicao_legenda = st.selectbox(
@@ -772,6 +901,21 @@ elif pagina == "Criar vídeos UGC":
         estilo_video = st.selectbox(
             "Transições das imagens",
             ["Dinâmico", "Suave", "Simples"]
+        )
+
+        intensidade = st.slider(
+            "Intensidade do zoom",
+            min_value=0,
+            max_value=15,
+            value=6,
+            step=1,
+            help="0 desativa o zoom. 15 aplica zoom mais forte."
+        )
+
+        texto_final = st.text_input(
+            "Texto de impacto no encerramento",
+            value="CONFIRA AGORA",
+            max_chars=35
         )
 
         st.divider()
@@ -792,10 +936,7 @@ elif pagina == "Criar vídeos UGC":
             step=0.05
         )
 
-        st.caption(
-            "As legendas acompanham o texto por blocos, "
-            "com sincronização aproximada."
-        )
+        st.divider()
 
         if st.button("🎬 GERAR VÍDEO MP4", type="primary"):
 
@@ -809,7 +950,9 @@ elif pagina == "Criar vídeos UGC":
 
                 try:
 
-                    with st.spinner("Montando seu vídeo profissional..."):
+                    with st.spinner(
+                        "Criando seu vídeo com movimento..."
+                    ):
 
                         video = criar_video(
                             imagens=imagens[:5],
@@ -820,7 +963,9 @@ elif pagina == "Criar vídeos UGC":
                             estilo_video=estilo_video,
                             estilo_legenda=estilo_legenda,
                             tamanho_legenda=tamanho_legenda,
-                            posicao_legenda=posicao_legenda
+                            posicao_legenda=posicao_legenda,
+                            intensidade=intensidade,
+                            texto_final=texto_final
                         )
 
                     st.session_state["video_final"] = video
