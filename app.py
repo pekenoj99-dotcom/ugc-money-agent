@@ -1,24 +1,61 @@
 
 import streamlit as st
-from google import genai
 import asyncio
 import edge_tts
 import tempfile
 import os
-from PIL import Image, ImageOps
-from moviepy import ImageClip, AudioFileClip, concatenate_videoclips
+import textwrap
+import io
+import numpy as np
 
+from google import genai
+from PIL import Image, ImageOps, ImageDraw, ImageFont
 
-st.set_page_config(
-    page_title="UGC MONEY AGENT",
-    page_icon="🚀",
-    layout="wide"
+from moviepy import (
+    ImageClip,
+    AudioFileClip,
+    CompositeAudioClip,
+    CompositeVideoClip,
+    concatenate_videoclips,
+    vfx,
 )
 
 
-# CONFIGURAÇÃO DA IA
+# ==========================================
+# CONFIGURAÇÃO
+# ==========================================
 
-@st.cache_resource
+st.set_page_config(
+    page_title="UGC MONEY AGENT",
+    page_icon="🎬",
+    layout="wide"
+)
+
+st.title("🎬 UGC MONEY AGENT 3.0")
+st.caption("Seu assistente inteligente para criar vídeos UGC e anúncios.")
+
+
+# ==========================================
+# MEMÓRIA DA SESSÃO
+# ==========================================
+
+chaves = [
+    "projeto_video",
+    "texto_narracao",
+    "audio_narracao",
+    "video_final",
+    "ultimo_roteiro",
+]
+
+for chave in chaves:
+    if chave not in st.session_state:
+        st.session_state[chave] = None
+
+
+# ==========================================
+# INTELIGÊNCIA ARTIFICIAL
+# ==========================================
+
 def conectar_ia():
     return genai.Client(
         api_key=st.secrets["GEMINI_API_KEY"]
@@ -27,9 +64,9 @@ def conectar_ia():
 
 def gerar_ia(prompt):
     try:
-        client = conectar_ia()
+        cliente = conectar_ia()
 
-        resposta = client.models.generate_content(
+        resposta = cliente.models.generate_content(
             model="gemini-3.8-flash",
             contents=prompt
         )
@@ -37,46 +74,178 @@ def gerar_ia(prompt):
         return resposta.text
 
     except Exception as erro:
-        return f"Erro ao gerar conteúdo: {erro}"
+        return f"ERRO AO GERAR CONTEÚDO: {erro}"
 
 
-# GERAÇÃO DE ÁUDIO
+# ==========================================
+# GERAR NARRAÇÃO
+# ==========================================
 
 def gerar_audio(texto, voz):
     vozes = {
         "Masculina": "pt-BR-AntonioNeural",
-        "Feminina": "pt-BR-FranciscaNeural"
+        "Feminina": "pt-BR-FranciscaNeural",
     }
 
-    arquivo = tempfile.NamedTemporaryFile(
-        suffix=".mp3",
-        delete=False
+    async def criar():
+        with tempfile.NamedTemporaryFile(
+            suffix=".mp3",
+            delete=False
+        ) as arquivo:
+            caminho = arquivo.name
+
+        comunicador = edge_tts.Communicate(
+            texto,
+            vozes[voz]
+        )
+
+        await comunicador.save(caminho)
+
+        with open(caminho, "rb") as arquivo:
+            resultado = arquivo.read()
+
+        os.remove(caminho)
+
+        return resultado
+
+    return asyncio.run(criar())
+
+
+# ==========================================
+# FONTE DAS LEGENDAS
+# ==========================================
+
+def carregar_fonte(tamanho):
+    caminhos = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
+    ]
+
+    for caminho in caminhos:
+        if os.path.exists(caminho):
+            return ImageFont.truetype(caminho, tamanho)
+
+    return ImageFont.load_default()
+
+
+# ==========================================
+# CRIAR IMAGEM DE LEGENDA
+# ==========================================
+
+def criar_legenda(texto):
+    largura = 1000
+    altura = 230
+
+    imagem = Image.new(
+        "RGBA",
+        (largura, altura),
+        (0, 0, 0, 0)
     )
 
-    caminho = arquivo.name
-    arquivo.close()
+    desenho = ImageDraw.Draw(imagem)
 
-    try:
-        async def sintetizar():
-            comunicador = edge_tts.Communicate(
-                text=texto,
-                voice=vozes[voz]
-            )
-            await comunicador.save(caminho)
+    fonte = carregar_fonte(48)
 
-        asyncio.run(sintetizar())
+    linhas = textwrap.wrap(texto, width=28)
 
-        with open(caminho, "rb") as audio:
-            return audio.read()
+    if len(linhas) > 2:
+        linhas = linhas[:2]
 
-    finally:
-        if os.path.exists(caminho):
-            os.remove(caminho)
+    caixas = [
+        desenho.textbbox((0, 0), linha, font=fonte)
+        for linha in linhas
+    ]
+
+    alturas = [
+        caixa[3] - caixa[1]
+        for caixa in caixas
+    ]
+
+    altura_texto = sum(alturas) + (len(linhas) - 1) * 15
+
+    inicio_y = (altura - altura_texto) // 2
+
+    desenho.rounded_rectangle(
+        (20, 15, largura - 20, altura - 15),
+        radius=25,
+        fill=(0, 0, 0, 185)
+    )
+
+    y = inicio_y
+
+    for linha, caixa, altura_linha in zip(
+        linhas,
+        caixas,
+        alturas
+    ):
+        largura_texto = caixa[2] - caixa[0]
+
+        x = (largura - largura_texto) // 2
+
+        desenho.text(
+            (x, y),
+            linha,
+            font=fonte,
+            fill="white",
+            stroke_width=2,
+            stroke_fill="black"
+        )
+
+        y += altura_linha + 15
+
+    return np.array(imagem)
 
 
-# MONTAGEM DO VÍDEO
+# ==========================================
+# DIVIDIR TEXTO PARA LEGENDAS
+# ==========================================
 
-def criar_video(imagens, audio_bytes):
+def dividir_legendas(texto, duracao):
+    palavras = texto.split()
+
+    if not palavras:
+        return []
+
+    tamanho_bloco = 5
+
+    blocos = [
+        palavras[i:i + tamanho_bloco]
+        for i in range(0, len(palavras), tamanho_bloco)
+    ]
+
+    total_palavras = len(palavras)
+
+    legendas = []
+    tempo_atual = 0
+
+    for bloco in blocos:
+        frase = " ".join(bloco)
+
+        tempo = duracao * len(bloco) / total_palavras
+
+        legendas.append({
+            "texto": frase,
+            "inicio": tempo_atual,
+            "duracao": tempo
+        })
+
+        tempo_atual += tempo
+
+    return legendas
+
+
+# ==========================================
+# GERAR VÍDEO COMPLETO
+# ==========================================
+
+def criar_video(
+    imagens,
+    audio_bytes,
+    texto,
+    musica_bytes=None,
+    volume_musica=0.15,
+    estilo="Dinâmico"
+):
 
     if not imagens:
         raise ValueError("Envie pelo menos uma imagem.")
@@ -85,13 +254,17 @@ def criar_video(imagens, audio_bytes):
         raise ValueError("Gere a narração primeiro.")
 
     clips = []
+    legendas_clips = []
     audio = None
+    musica = None
     video = None
+    video_final = None
 
     with tempfile.TemporaryDirectory() as pasta:
 
         caminhos = []
 
+        # Preparar imagens
         for i, imagem in enumerate(imagens):
 
             imagem.seek(0)
@@ -108,10 +281,14 @@ def criar_video(imagens, audio_bytes):
                 (1080, 1920)
             )
 
-            foto.save(caminho, quality=90)
+            foto.save(
+                caminho,
+                quality=90
+            )
 
             caminhos.append(caminho)
 
+        # Salvar narração
         caminho_audio = os.path.join(
             pasta,
             "narracao.mp3"
@@ -122,29 +299,103 @@ def criar_video(imagens, audio_bytes):
 
         audio = AudioFileClip(caminho_audio)
 
-        duracao_cena = audio.duration / len(caminhos)
+        duracao_total = audio.duration
 
+        duracao_cena = duracao_total / len(caminhos)
+
+        # Criar cenas
         for caminho in caminhos:
 
             clip = ImageClip(caminho).with_duration(
                 duracao_cena
             )
 
+            if estilo == "Dinâmico":
+                clip = clip.with_effects([
+                    vfx.FadeIn(0.35)
+                ])
+
+            elif estilo == "Suave":
+                clip = clip.with_effects([
+                    vfx.FadeIn(0.7)
+                ])
+
             clips.append(clip)
 
-        video = concatenate_videoclips(
+        video_base = concatenate_videoclips(
             clips,
             method="compose"
         )
 
-        video = video.with_audio(audio)
+        # Criar legendas sincronizadas aproximadamente
+        blocos = dividir_legendas(
+            texto,
+            duracao_total
+        )
+
+        for bloco in blocos:
+
+            imagem_legenda = criar_legenda(
+                bloco["texto"]
+            )
+
+            legenda = (
+                ImageClip(imagem_legenda)
+                .with_duration(bloco["duracao"])
+                .with_start(bloco["inicio"])
+                .with_position(("center", 1450))
+            )
+
+            legendas_clips.append(legenda)
+
+        # Compor vídeo e legendas
+        video = CompositeVideoClip(
+            [video_base] + legendas_clips,
+            size=(1080, 1920)
+        )
+
+        # Áudio principal
+        faixas_audio = [audio]
+
+        # Música de fundo opcional
+        if musica_bytes:
+
+            caminho_musica = os.path.join(
+                pasta,
+                "musica.mp3"
+            )
+
+            with open(caminho_musica, "wb") as arquivo:
+                arquivo.write(musica_bytes)
+
+            musica = AudioFileClip(caminho_musica)
+
+            if musica.duration > duracao_total:
+                musica = musica.subclipped(
+                    0,
+                    duracao_total
+                )
+
+            musica = musica.with_volume_scaled(
+                volume_musica
+            )
+
+            faixas_audio.append(musica)
+
+        audio_final = CompositeAudioClip(
+            faixas_audio
+        )
+
+        video_final = video.with_audio(
+            audio_final
+        )
 
         caminho_video = os.path.join(
             pasta,
             "video_final.mp4"
         )
 
-        video.write_videofile(
+        video_final.write_videofile(
             caminho_video,
             fps=24,
             codec="libx264",
@@ -155,18 +406,30 @@ def criar_video(imagens, audio_bytes):
         with open(caminho_video, "rb") as arquivo:
             resultado = arquivo.read()
 
+        # Fechar arquivos
+        video_final.close()
         video.close()
         audio.close()
+
+        if musica:
+            musica.close()
 
         for clip in clips:
             clip.close()
 
+        for clip in legendas_clips:
+            clip.close()
+
+        video_base.close()
+
         return resultado
 
 
+# ==========================================
 # MENU LATERAL
+# ==========================================
 
-st.sidebar.title("🚀 UGC MONEY AGENT")
+st.sidebar.title("🤖 UGC MONEY AGENT")
 
 pagina = st.sidebar.radio(
     "MENU",
@@ -180,138 +443,140 @@ pagina = st.sidebar.radio(
 )
 
 
+# ==========================================
 # PAINEL INICIAL
+# ==========================================
 
 if pagina == "Painel inicial":
 
-    st.title("🚀 UGC MONEY AGENT")
-
-    st.subheader("Sua central de criação de conteúdo")
+    st.header("🚀 Seu estúdio de criação UGC")
 
     st.write(
-        "Crie roteiros, narrações e vídeos para divulgar produtos."
+        "Crie roteiros, narrações e vídeos verticais "
+        "para divulgar produtos."
     )
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Investimento inicial", "R$ 0")
-    col2.metric("Criação de conteúdo", "IA")
-    col3.metric("Formato de vídeo", "9:16")
+    col1.metric("Versão", "3.0")
+    col2.metric("Formato", "9:16")
+    col3.metric("Exportação", "MP4")
 
     st.info(
-        "Comece escolhendo um produto e criando seu primeiro vídeo."
+        "Comece criando um roteiro ou entre diretamente "
+        "na área de criação de vídeos."
     )
 
 
+# ==========================================
 # ENCONTRAR PRODUTOS
+# ==========================================
 
 elif pagina == "Encontrar produtos":
 
-    st.title("🔎 Encontrar produtos")
+    st.header("🔎 Encontrar ideias de produtos")
 
-    nicho = st.text_input(
-        "Qual categoria deseja analisar?",
-        "Acessórios para celular"
+    categoria = st.text_input(
+        "Qual categoria deseja explorar?",
+        placeholder="Ex.: acessórios para celular"
     )
 
-    preco = st.number_input(
-        "Preço máximo em reais",
-        min_value=0.0,
-        value=100.0
+    publico = st.text_input(
+        "Público-alvo",
+        "Pessoas que gostam de tecnologia"
     )
 
-    if st.button("🔍 Analisar oportunidades"):
+    if st.button("💡 Encontrar ideias"):
 
-        prompt = f"""
-        Você é um especialista em comércio eletrônico
-        e TikTok Shop Brasil.
+        if categoria:
 
-        Analise oportunidades de produtos para afiliados.
+            prompt = f"""
+            Sugira 10 ideias de produtos para vídeos UGC.
 
-        Categoria: {nicho}
-        Preço máximo: R$ {preco}
+            Categoria: {categoria}
+            Público: {publico}
 
-        Apresente cinco ideias de produtos.
+            Para cada produto informe:
+            - Nome ou tipo de produto.
+            - Problema que resolve.
+            - Público interessado.
+            - Ideia de vídeo para divulgar.
+            - Gancho para chamar atenção.
 
-        Para cada produto, informe:
-        - Público comprador.
-        - Problema que resolve.
-        - Potencial para vídeos UGC.
-        - Ideias de conteúdo.
-        - Possíveis argumentos de venda.
-        - Riscos e pontos de atenção.
+            Não invente preços, avaliações ou dados de vendas.
+            """
 
-        Não invente dados de vendas, comissões ou tendências.
-        """
+            with st.spinner("Pesquisando ideias..."):
 
-        with st.spinner("Analisando..."):
-            resultado = gerar_ia(prompt)
+                resultado = gerar_ia(prompt)
 
-        st.markdown(resultado)
+            st.markdown(resultado)
+
+        else:
+            st.warning("Digite uma categoria.")
 
 
+# ==========================================
 # CRIAR VÍDEOS UGC
+# ==========================================
 
 elif pagina == "Criar vídeos UGC":
 
-    st.title("🎬 Criador de vídeos UGC")
+    st.header("🎬 Criador de vídeos UGC 3.0")
 
     produto = st.text_input(
-        "Nome do produto"
+        "Nome do produto",
+        placeholder="Ex.: Cabo USB Tipo C"
     )
 
     descricao = st.text_area(
-        "Características e informações reais"
+        "Descrição do produto",
+        placeholder="Descreva as características conhecidas do produto."
     )
 
-    estilo = st.selectbox(
-        "Estilo do vídeo",
+    publico = st.text_input(
+        "Público-alvo",
+        "Pessoas que procuram praticidade"
+    )
+
+    estilo_roteiro = st.selectbox(
+        "Estilo do anúncio",
         [
             "Demonstração",
             "Anúncio comercial",
             "Curiosidade",
-            "Problema e solução"
+            "Problema e solução",
+            "Storytelling"
         ]
     )
 
     duracao = st.selectbox(
-        "Duração desejada",
-        [
-            "15 segundos",
-            "30 segundos",
-            "60 segundos"
-        ]
+        "Duração do vídeo",
+        ["15 segundos", "30 segundos", "60 segundos"]
     )
 
     voz = st.selectbox(
         "Voz da narração",
-        [
-            "Masculina",
-            "Feminina"
-        ]
+        ["Masculina", "Feminina"]
     )
 
     st.divider()
 
-    st.subheader("🖼️ Imagens do produto")
+    st.subheader("📸 Imagens do produto")
 
-    imagens_produto = st.file_uploader(
-        "Envie as imagens para o vídeo",
-        type=["jpg", "jpeg", "png"],
+    imagens = st.file_uploader(
+        "Envie de 3 a 5 imagens do produto",
+        type=["jpg", "jpeg", "png", "webp"],
         accept_multiple_files=True
     )
 
-    if imagens_produto:
+    if imagens:
 
-        st.write(
-            f"Imagens selecionadas: {len(imagens_produto)}"
-        )
+        colunas = st.columns(min(len(imagens), 5))
 
-        colunas = st.columns(min(len(imagens_produto), 3))
+        for i, imagem in enumerate(imagens[:5]):
 
-        for i, imagem in enumerate(imagens_produto):
-
-            with colunas[i % len(colunas)]:
+            with colunas[i]:
                 st.image(
                     imagem,
                     caption=f"Imagem {i + 1}",
@@ -320,166 +585,222 @@ elif pagina == "Criar vídeos UGC":
 
     st.divider()
 
-    if st.button("🚀 Criar projeto de vídeo"):
+    if st.button("✨ GERAR PROJETO UGC", type="primary"):
 
-        if produto.strip() and descricao.strip():
+        if not produto:
+            st.warning("Digite o nome do produto.")
+
+        else:
 
             prompt = f"""
-            Você é um diretor criativo especialista
-            em vídeos UGC para TikTok Shop Brasil.
+            Você é um especialista em marketing UGC e anúncios
+            para TikTok Shop.
+
+            Crie um roteiro de vídeo de {duracao}.
 
             Produto: {produto}
-            Informações reais: {descricao}
-            Estilo: {estilo}
-            Duração: {duracao}
+            Descrição: {descricao}
+            Público: {publico}
+            Estilo: {estilo_roteiro}
 
-            Crie um projeto com:
+            Organize em:
 
-            1. Ideia central.
-            2. Gancho inicial.
-            3. Roteiro dividido em cenas.
-            4. Narração exata.
-            5. Texto na tela.
-            6. Sugestões de imagens.
-            7. Direção de edição.
-            8. Chamada para ação.
+            1. GANCHO INICIAL
+            2. CENA A CENA
+            3. NARRAÇÃO COMPLETA
+            4. TEXTOS NA TELA
+            5. SUGESTÕES VISUAIS
+            6. CHAMADA PARA AÇÃO
 
-            Não invente testes, resultados, avaliações,
-            depoimentos ou características do produto.
-            Use somente as informações fornecidas.
+            Regras:
+            - Linguagem natural e persuasiva.
+            - Não invente testes ou experiências pessoais.
+            - Não invente avaliações de clientes.
+            - Não invente benefícios ou especificações.
+            - Utilize somente informações fornecidas.
+            - Se faltar informação, não faça afirmações
+              específicas sobre o produto.
             """
 
-            with st.spinner("Criando projeto com IA..."):
+            with st.spinner("A inteligência artificial está trabalhando..."):
 
-                resultado = gerar_ia(prompt)
+                projeto = gerar_ia(prompt)
 
-            st.session_state["projeto_video"] = resultado
-
-            st.markdown("### Seu projeto")
-            st.markdown(resultado)
+            st.session_state["projeto_video"] = projeto
+            st.session_state["ultimo_roteiro"] = projeto
 
             prompt_narracao = f"""
-            Extraia somente as falas que serão narradas
-            no roteiro abaixo.
+            Extraia somente o texto que será falado
+            pelo narrador neste roteiro:
 
-            Não inclua títulos ou instruções de edição.
-            Não invente frases.
+            {projeto}
 
-            ROTEIRO:
-            {resultado}
+            Não inclua títulos, indicações de cena,
+            instruções ou comentários.
             """
 
-            with st.spinner("Preparando narração..."):
+            with st.spinner("Preparando a narração..."):
 
                 narracao = gerar_ia(prompt_narracao)
 
             st.session_state["texto_narracao"] = narracao
+            st.session_state["audio_narracao"] = None
+            st.session_state["video_final"] = None
 
-        else:
+            st.success("Projeto criado!")
 
-            st.warning(
-                "Preencha o nome e as informações do produto."
+    # Mostrar projeto
+    if st.session_state["projeto_video"]:
+
+        st.subheader("📝 Seu roteiro")
+
+        st.markdown(
+            st.session_state["projeto_video"]
+        )
+
+        st.divider()
+
+        st.subheader("🎙️ Texto da narração")
+
+        texto_narracao = st.text_area(
+            "Edite o texto se desejar:",
+            value=st.session_state["texto_narracao"] or "",
+            height=180,
+            key="editor_narracao"
+        )
+
+        st.session_state["texto_narracao"] = texto_narracao
+
+        if st.button("🔊 GERAR ÁUDIO"):
+
+            if texto_narracao.strip():
+
+                with st.spinner("Gerando narração..."):
+
+                    try:
+                        audio = gerar_audio(
+                            texto_narracao,
+                            voz
+                        )
+
+                        st.session_state["audio_narracao"] = audio
+                        st.session_state["video_final"] = None
+
+                        st.success("Narração criada!")
+
+                    except Exception as erro:
+                        st.error(f"Erro ao gerar áudio: {erro}")
+
+            else:
+                st.warning("Digite o texto da narração.")
+
+        if st.session_state["audio_narracao"]:
+
+            st.subheader("🎧 Prévia da narração")
+
+            st.audio(
+                st.session_state["audio_narracao"],
+                format="audio/mp3"
             )
 
-    st.divider()
+            st.download_button(
+                "⬇️ Baixar narração MP3",
+                data=st.session_state["audio_narracao"],
+                file_name="narracao_ugc.mp3",
+                mime="audio/mpeg"
+            )
 
-    st.subheader("🎙️ Gerar narração")
+        st.divider()
 
-    texto_narracao = st.text_area(
-        "Texto que será narrado",
-        placeholder="A narração aparecerá aqui...",
-        key="texto_narracao"
-    )
+        st.subheader("🎵 Música de fundo")
 
-    if st.button("🔊 Gerar áudio"):
+        musica = st.file_uploader(
+            "Envie uma música opcional",
+            type=["mp3", "wav", "m4a"],
+            key="arquivo_musica"
+        )
 
-        if texto_narracao.strip():
+        volume = st.slider(
+            "Volume da música",
+            min_value=0.0,
+            max_value=0.5,
+            value=0.15,
+            step=0.05
+        )
 
-            with st.spinner("Gerando narração..."):
+        estilo_video = st.selectbox(
+            "Estilo das transições",
+            [
+                "Dinâmico",
+                "Suave",
+                "Simples"
+            ]
+        )
+
+        st.caption(
+            "As legendas serão criadas automaticamente "
+            "com base no texto da narração. A sincronização "
+            "é aproximada."
+        )
+
+        if st.button("🎬 GERAR VÍDEO MP4", type="primary"):
+
+            if not imagens:
+                st.warning("Envie imagens do produto.")
+
+            elif not st.session_state["audio_narracao"]:
+                st.warning("Gere a narração primeiro.")
+
+            else:
 
                 try:
 
-                    audio = gerar_audio(
-                        texto_narracao,
-                        voz
-                    )
+                    with st.spinner(
+                        "Montando seu vídeo com legendas e áudio..."
+                    ):
 
-                    st.session_state["audio_narracao"] = audio
+                        video = criar_video(
+                            imagens=imagens[:5],
+                            audio_bytes=st.session_state["audio_narracao"],
+                            texto=st.session_state["texto_narracao"],
+                            musica_bytes=musica.getvalue() if musica else None,
+                            volume_musica=volume,
+                            estilo=estilo_video
+                        )
 
-                    st.success("Narração criada!")
+                    st.session_state["video_final"] = video
+
+                    st.success("Vídeo criado com sucesso!")
 
                 except Exception as erro:
+                    st.error(f"Erro ao criar vídeo: {erro}")
 
-                    st.error(f"Erro ao gerar áudio: {erro}")
+        if st.session_state["video_final"]:
 
-        else:
+            st.divider()
 
-            st.warning("Digite o texto da narração.")
+            st.subheader("🎥 Prévia do vídeo")
 
-    if "audio_narracao" in st.session_state:
+            st.video(
+                st.session_state["video_final"]
+            )
 
-        st.audio(
-            st.session_state["audio_narracao"],
-            format="audio/mp3"
-        )
-
-    st.divider()
-
-    st.subheader("🎞️ Montagem automática do vídeo")
-
-    st.write(
-        "As imagens serão distribuídas ao longo da narração "
-        "em formato vertical."
-    )
-
-    if st.button("🎬 GERAR VÍDEO MP4"):
-
-        if not imagens_produto:
-
-            st.warning("Envie as imagens do produto.")
-
-        elif "audio_narracao" not in st.session_state:
-
-            st.warning("Gere a narração antes de montar o vídeo.")
-
-        else:
-
-            try:
-
-                with st.spinner("Montando seu vídeo..."):
-
-                    video_bytes = criar_video(
-                        imagens_produto,
-                        st.session_state["audio_narracao"]
-                    )
-
-                st.session_state["video_final"] = video_bytes
-
-                st.success("Vídeo criado com sucesso!")
-
-            except Exception as erro:
-
-                st.error(f"Erro ao montar vídeo: {erro}")
-
-    if "video_final" in st.session_state:
-
-        st.video(
-            st.session_state["video_final"]
-        )
-
-        st.download_button(
-            "⬇️ BAIXAR VÍDEO MP4",
-            data=st.session_state["video_final"],
-            file_name="meu_video_ugc.mp4",
-            mime="video/mp4"
-        )
+            st.download_button(
+                "⬇️ BAIXAR VÍDEO MP4",
+                data=st.session_state["video_final"],
+                file_name="ugc_money_agent.mp4",
+                mime="video/mp4",
+                type="primary"
+            )
 
 
+# ==========================================
 # GERAR ROTEIROS
+# ==========================================
 
 elif pagina == "Gerar roteiros":
 
-    st.title("✍️ Gerador inteligente de roteiros")
+    st.header("✍️ Gerador inteligente de roteiros")
 
     produto = st.text_input(
         "Qual produto deseja vender?"
@@ -491,82 +812,76 @@ elif pagina == "Gerar roteiros":
     )
 
     duracao = st.selectbox(
-        "Duração do roteiro",
-        [
-            "15 segundos",
-            "30 segundos",
-            "60 segundos"
-        ]
+        "Duração",
+        ["15 segundos", "30 segundos", "60 segundos"]
     )
 
     estilo = st.selectbox(
-        "Estilo de venda",
+        "Estilo",
         [
             "Persuasivo",
-            "Natural e espontâneo",
             "Curioso",
-            "Problema e solução"
+            "Problema e solução",
+            "Storytelling",
+            "Anúncio comercial"
         ]
     )
 
-    if st.button("🚀 Gerar roteiro com IA"):
+    if st.button("✍️ GERAR ROTEIRO"):
 
-        if produto.strip():
+        if produto:
 
             prompt = f"""
-            Você é especialista em roteiros UGC
-            para TikTok Shop Brasil.
+            Crie um roteiro UGC para divulgar:
 
             Produto: {produto}
             Público: {publico}
             Duração: {duracao}
             Estilo: {estilo}
 
-            Crie:
+            Inclua:
+            - Gancho.
+            - Desenvolvimento.
+            - Sugestões de cenas.
+            - Narração.
+            - Chamada para ação.
 
-            1. Ideia central.
-            2. Gancho inicial.
-            3. Roteiro com tempo por cena.
-            4. Narração exata.
-            5. Texto na tela.
-            6. Direção de edição.
-            7. Chamada para ação.
-            8. Legenda.
-            9. Cinco hashtags.
-            10. Checklist de publicação.
-
-            Não invente características, testes,
-            avaliações ou experiências pessoais.
+            Não invente características, resultados,
+            depoimentos ou experiências com o produto.
             """
 
-            with st.spinner("A IA está criando seu roteiro..."):
+            with st.spinner("Criando roteiro..."):
 
-                resultado = gerar_ia(prompt)
+                roteiro = gerar_ia(prompt)
 
-            st.markdown("### Seu roteiro")
-            st.markdown(resultado)
-
-            st.session_state["ultimo_roteiro"] = resultado
-
-            st.download_button(
-                "⬇️ Baixar roteiro",
-                data=resultado,
-                file_name="roteiro_ugc.txt",
-                mime="text/plain"
-            )
+            st.session_state["ultimo_roteiro"] = roteiro
 
         else:
-
             st.warning("Digite o nome do produto.")
 
+    if st.session_state["ultimo_roteiro"]:
 
+        st.markdown(
+            st.session_state["ultimo_roteiro"]
+        )
+
+        st.download_button(
+            "⬇️ Baixar roteiro",
+            data=st.session_state["ultimo_roteiro"],
+            file_name="roteiro_ugc.txt",
+            mime="text/plain"
+        )
+
+
+# ==========================================
 # MEUS PROJETOS
+# ==========================================
 
 elif pagina == "Meus projetos":
 
-    st.title("📁 Meus projetos")
+    st.header("📁 Meus projetos")
 
-    if "projeto_video" in st.session_state:
+    if st.session_state["projeto_video"]:
 
         st.subheader("Último projeto UGC")
 
@@ -574,7 +889,13 @@ elif pagina == "Meus projetos":
             st.session_state["projeto_video"]
         )
 
-    if "ultimo_roteiro" in st.session_state:
+    else:
+
+        st.info("Você ainda não criou um projeto nesta sessão.")
+
+    if st.session_state["ultimo_roteiro"]:
+
+        st.divider()
 
         st.subheader("Último roteiro")
 
@@ -582,7 +903,20 @@ elif pagina == "Meus projetos":
             st.session_state["ultimo_roteiro"]
         )
 
-    if "video_final" in st.session_state:
+    if st.session_state["audio_narracao"]:
+
+        st.divider()
+
+        st.subheader("Última narração")
+
+        st.audio(
+            st.session_state["audio_narracao"],
+            format="audio/mp3"
+        )
+
+    if st.session_state["video_final"]:
+
+        st.divider()
 
         st.subheader("Último vídeo")
 
@@ -591,28 +925,8 @@ elif pagina == "Meus projetos":
         )
 
         st.download_button(
-            "Baixar vídeo",
+            "⬇️ Baixar último vídeo",
             data=st.session_state["video_final"],
-            file_name="meu_video_ugc.mp4",
+            file_name="ultimo_video_ugc.mp4",
             mime="video/mp4"
         )
-
-    if not any(
-        chave in st.session_state
-        for chave in [
-            "projeto_video",
-            "ultimo_roteiro",
-            "video_final"
-        ]
-    ):
-
-        st.info(
-            "Seus projetos aparecerão aqui durante esta sessão."
-        )
-
-
-st.divider()
-
-st.caption(
-    "UGC MONEY AGENT | Versão 2.0"
-)
