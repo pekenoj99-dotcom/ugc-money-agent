@@ -5,12 +5,10 @@ import edge_tts
 import tempfile
 import os
 import textwrap
-import io
 import numpy as np
 
 from google import genai
 from PIL import Image, ImageOps, ImageDraw, ImageFont
-
 from moviepy import (
     ImageClip,
     AudioFileClip,
@@ -19,7 +17,6 @@ from moviepy import (
     concatenate_videoclips,
     vfx,
 )
-
 
 # ==========================================
 # CONFIGURAÇÃO
@@ -31,23 +28,16 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("🎬 UGC MONEY AGENT 3.0")
-st.caption("Seu assistente inteligente para criar vídeos UGC e anúncios.")
+st.title("🎬 UGC MONEY AGENT 3.1")
+st.caption("Seu estúdio inteligente de criação de vídeos UGC.")
 
-
-# ==========================================
-# MEMÓRIA DA SESSÃO
-# ==========================================
-
-chaves = [
+for chave in [
     "projeto_video",
     "texto_narracao",
     "audio_narracao",
     "video_final",
     "ultimo_roteiro",
-]
-
-for chave in chaves:
+]:
     if chave not in st.session_state:
         st.session_state[chave] = None
 
@@ -56,15 +46,11 @@ for chave in chaves:
 # INTELIGÊNCIA ARTIFICIAL
 # ==========================================
 
-def conectar_ia():
-    return genai.Client(
-        api_key=st.secrets["GEMINI_API_KEY"]
-    )
-
-
 def gerar_ia(prompt):
     try:
-        cliente = conectar_ia()
+        cliente = genai.Client(
+            api_key=st.secrets["GEMINI_API_KEY"]
+        )
 
         resposta = cliente.models.generate_content(
             model="gemini-3.8-flash",
@@ -78,10 +64,11 @@ def gerar_ia(prompt):
 
 
 # ==========================================
-# GERAR NARRAÇÃO
+# NARRAÇÃO
 # ==========================================
 
 def gerar_audio(texto, voz):
+
     vozes = {
         "Masculina": "pt-BR-AntonioNeural",
         "Feminina": "pt-BR-FranciscaNeural",
@@ -112,10 +99,11 @@ def gerar_audio(texto, voz):
 
 
 # ==========================================
-# FONTE DAS LEGENDAS
+# FONTES
 # ==========================================
 
 def carregar_fonte(tamanho):
+
     caminhos = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
@@ -129,12 +117,13 @@ def carregar_fonte(tamanho):
 
 
 # ==========================================
-# CRIAR IMAGEM DE LEGENDA
+# LEGENDAS 3.1
 # ==========================================
 
-def criar_legenda(texto):
-    largura = 1000
-    altura = 230
+def criar_legenda(texto, estilo="TikTok", tamanho=68):
+
+    largura = 1080
+    altura = 300
 
     imagem = Image.new(
         "RGBA",
@@ -144,63 +133,114 @@ def criar_legenda(texto):
 
     desenho = ImageDraw.Draw(imagem)
 
-    fonte = carregar_fonte(48)
+    fonte = carregar_fonte(tamanho)
 
-    linhas = textwrap.wrap(texto, width=28)
+    palavras = texto.split()
 
-    if len(linhas) > 2:
-        linhas = linhas[:2]
-
-    caixas = [
-        desenho.textbbox((0, 0), linha, font=fonte)
-        for linha in linhas
+    palavras_destaque = [
+        "você", "agora", "mais", "novo", "nova",
+        "prático", "prática", "fácil", "melhor",
+        "confira", "descubra", "liberdade",
+        "oferta", "ideal", "incrível", "produto",
+        "economize", "aproveite", "rápido",
+        "simples", "perfeito", "perfeita"
     ]
 
-    alturas = [
-        caixa[3] - caixa[1]
-        for caixa in caixas
-    ]
+    destaque = None
 
-    altura_texto = sum(alturas) + (len(linhas) - 1) * 15
+    if estilo == "TikTok":
+        for palavra in palavras:
+            limpa = palavra.lower().strip(".,!?;:")
+            if limpa in palavras_destaque:
+                destaque = palavra
+                break
 
-    inicio_y = (altura - altura_texto) // 2
+        if destaque is None and palavras:
+            destaque = palavras[-1]
 
-    desenho.rounded_rectangle(
-        (20, 15, largura - 20, altura - 15),
-        radius=25,
-        fill=(0, 0, 0, 185)
-    )
+    # Montar linhas respeitando o tamanho
+    linhas = []
+    linha_atual = []
 
-    y = inicio_y
+    for palavra in palavras:
 
-    for linha, caixa, altura_linha in zip(
-        linhas,
-        caixas,
-        alturas
-    ):
-        largura_texto = caixa[2] - caixa[0]
+        teste = " ".join(linha_atual + [palavra])
 
-        x = (largura - largura_texto) // 2
-
-        desenho.text(
-            (x, y),
-            linha,
+        caixa = desenho.textbbox(
+            (0, 0),
+            teste,
             font=fonte,
-            fill="white",
-            stroke_width=2,
-            stroke_fill="black"
+            stroke_width=3
         )
 
-        y += altura_linha + 15
+        largura_teste = caixa[2] - caixa[0]
+
+        if largura_teste > 1000 and linha_atual:
+            linhas.append(linha_atual)
+            linha_atual = [palavra]
+        else:
+            linha_atual.append(palavra)
+
+    if linha_atual:
+        linhas.append(linha_atual)
+
+    linhas = linhas[:2]
+
+    altura_linha = tamanho + 28
+    altura_total = len(linhas) * altura_linha
+    y = (altura - altura_total) // 2
+
+    for linha in linhas:
+
+        medidas = []
+
+        largura_total = 0
+
+        for palavra in linha:
+
+            caixa = desenho.textbbox(
+                (0, 0),
+                palavra + " ",
+                font=fonte,
+                stroke_width=3
+            )
+
+            largura_palavra = caixa[2] - caixa[0]
+
+            medidas.append((palavra, largura_palavra))
+            largura_total += largura_palavra
+
+        x = (largura - largura_total) // 2
+
+        for palavra, largura_palavra in medidas:
+
+            if estilo == "TikTok" and palavra == destaque:
+                cor = "#FFD400"
+            else:
+                cor = "white"
+
+            desenho.text(
+                (x, y),
+                palavra + " ",
+                font=fonte,
+                fill=cor,
+                stroke_width=4,
+                stroke_fill="#111111"
+            )
+
+            x += largura_palavra
+
+        y += altura_linha
 
     return np.array(imagem)
 
 
 # ==========================================
-# DIVIDIR TEXTO PARA LEGENDAS
+# DIVIDIR TEXTO EM LEGENDAS
 # ==========================================
 
 def dividir_legendas(texto, duracao):
+
     palavras = texto.split()
 
     if not palavras:
@@ -219,6 +259,7 @@ def dividir_legendas(texto, duracao):
     tempo_atual = 0
 
     for bloco in blocos:
+
         frase = " ".join(bloco)
 
         tempo = duracao * len(bloco) / total_palavras
@@ -235,7 +276,7 @@ def dividir_legendas(texto, duracao):
 
 
 # ==========================================
-# GERAR VÍDEO COMPLETO
+# GERAR VÍDEO
 # ==========================================
 
 def criar_video(
@@ -244,7 +285,10 @@ def criar_video(
     texto,
     musica_bytes=None,
     volume_musica=0.15,
-    estilo="Dinâmico"
+    estilo_video="Dinâmico",
+    estilo_legenda="TikTok",
+    tamanho_legenda=68,
+    posicao_legenda="Inferior"
 ):
 
     if not imagens:
@@ -257,7 +301,9 @@ def criar_video(
     legendas_clips = []
     audio = None
     musica = None
+    video_base = None
     video = None
+    audio_final = None
     video_final = None
 
     with tempfile.TemporaryDirectory() as pasta:
@@ -281,10 +327,7 @@ def criar_video(
                 (1080, 1920)
             )
 
-            foto.save(
-                caminho,
-                quality=90
-            )
+            foto.save(caminho, quality=90)
 
             caminhos.append(caminho)
 
@@ -300,7 +343,6 @@ def criar_video(
         audio = AudioFileClip(caminho_audio)
 
         duracao_total = audio.duration
-
         duracao_cena = duracao_total / len(caminhos)
 
         # Criar cenas
@@ -310,12 +352,12 @@ def criar_video(
                 duracao_cena
             )
 
-            if estilo == "Dinâmico":
+            if estilo_video == "Dinâmico":
                 clip = clip.with_effects([
                     vfx.FadeIn(0.35)
                 ])
 
-            elif estilo == "Suave":
+            elif estilo_video == "Suave":
                 clip = clip.with_effects([
                     vfx.FadeIn(0.7)
                 ])
@@ -327,28 +369,37 @@ def criar_video(
             method="compose"
         )
 
-        # Criar legendas sincronizadas aproximadamente
+        # Criar legendas
         blocos = dividir_legendas(
             texto,
             duracao_total
         )
 
+        posicoes = {
+            "Superior": 350,
+            "Centro": 800,
+            "Inferior": 1380
+        }
+
+        posicao_y = posicoes[posicao_legenda]
+
         for bloco in blocos:
 
             imagem_legenda = criar_legenda(
-                bloco["texto"]
+                bloco["texto"],
+                estilo=estilo_legenda,
+                tamanho=tamanho_legenda
             )
 
             legenda = (
                 ImageClip(imagem_legenda)
                 .with_duration(bloco["duracao"])
                 .with_start(bloco["inicio"])
-                .with_position(("center", 1450))
+                .with_position(("center", posicao_y))
             )
 
             legendas_clips.append(legenda)
 
-        # Compor vídeo e legendas
         video = CompositeVideoClip(
             [video_base] + legendas_clips,
             size=(1080, 1920)
@@ -357,7 +408,7 @@ def criar_video(
         # Áudio principal
         faixas_audio = [audio]
 
-        # Música de fundo opcional
+        # Música opcional
         if musica_bytes:
 
             caminho_musica = os.path.join(
@@ -386,9 +437,7 @@ def criar_video(
             faixas_audio
         )
 
-        video_final = video.with_audio(
-            audio_final
-        )
+        video_final = video.with_audio(audio_final)
 
         caminho_video = os.path.join(
             pasta,
@@ -406,9 +455,11 @@ def criar_video(
         with open(caminho_video, "rb") as arquivo:
             resultado = arquivo.read()
 
-        # Fechar arquivos
+        # Fechar recursos
         video_final.close()
         video.close()
+        video_base.close()
+        audio_final.close()
         audio.close()
 
         if musica:
@@ -420,13 +471,11 @@ def criar_video(
         for clip in legendas_clips:
             clip.close()
 
-        video_base.close()
-
         return resultado
 
 
 # ==========================================
-# MENU LATERAL
+# MENU
 # ==========================================
 
 st.sidebar.title("🤖 UGC MONEY AGENT")
@@ -458,13 +507,12 @@ if pagina == "Painel inicial":
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Versão", "3.0")
+    col1.metric("Versão", "3.1")
     col2.metric("Formato", "9:16")
     col3.metric("Exportação", "MP4")
 
     st.info(
-        "Comece criando um roteiro ou entre diretamente "
-        "na área de criação de vídeos."
+        "Acesse Criar vídeos UGC para montar seu próximo anúncio."
     )
 
 
@@ -500,14 +548,13 @@ elif pagina == "Encontrar produtos":
             - Nome ou tipo de produto.
             - Problema que resolve.
             - Público interessado.
-            - Ideia de vídeo para divulgar.
+            - Ideia de vídeo.
             - Gancho para chamar atenção.
 
-            Não invente preços, avaliações ou dados de vendas.
+            Não invente preços, avaliações ou vendas.
             """
 
             with st.spinner("Pesquisando ideias..."):
-
                 resultado = gerar_ia(prompt)
 
             st.markdown(resultado)
@@ -522,7 +569,7 @@ elif pagina == "Encontrar produtos":
 
 elif pagina == "Criar vídeos UGC":
 
-    st.header("🎬 Criador de vídeos UGC 3.0")
+    st.header("🎬 Criador de vídeos UGC 3.1")
 
     produto = st.text_input(
         "Nome do produto",
@@ -531,7 +578,7 @@ elif pagina == "Criar vídeos UGC":
 
     descricao = st.text_area(
         "Descrição do produto",
-        placeholder="Descreva as características conhecidas do produto."
+        placeholder="Descreva as características conhecidas."
     )
 
     publico = st.text_input(
@@ -565,7 +612,7 @@ elif pagina == "Criar vídeos UGC":
     st.subheader("📸 Imagens do produto")
 
     imagens = st.file_uploader(
-        "Envie de 3 a 5 imagens do produto",
+        "Envie de 3 a 5 imagens",
         type=["jpg", "jpeg", "png", "webp"],
         accept_multiple_files=True
     )
@@ -593,8 +640,7 @@ elif pagina == "Criar vídeos UGC":
         else:
 
             prompt = f"""
-            Você é um especialista em marketing UGC e anúncios
-            para TikTok Shop.
+            Você é um especialista em marketing UGC.
 
             Crie um roteiro de vídeo de {duracao}.
 
@@ -604,7 +650,6 @@ elif pagina == "Criar vídeos UGC":
             Estilo: {estilo_roteiro}
 
             Organize em:
-
             1. GANCHO INICIAL
             2. CENA A CENA
             3. NARRAÇÃO COMPLETA
@@ -612,14 +657,9 @@ elif pagina == "Criar vídeos UGC":
             5. SUGESTÕES VISUAIS
             6. CHAMADA PARA AÇÃO
 
-            Regras:
-            - Linguagem natural e persuasiva.
-            - Não invente testes ou experiências pessoais.
-            - Não invente avaliações de clientes.
-            - Não invente benefícios ou especificações.
-            - Utilize somente informações fornecidas.
-            - Se faltar informação, não faça afirmações
-              específicas sobre o produto.
+            Use linguagem natural e persuasiva.
+            Não invente testes, depoimentos, benefícios
+            ou características não fornecidas.
             """
 
             with st.spinner("A inteligência artificial está trabalhando..."):
@@ -630,16 +670,14 @@ elif pagina == "Criar vídeos UGC":
             st.session_state["ultimo_roteiro"] = projeto
 
             prompt_narracao = f"""
-            Extraia somente o texto que será falado
-            pelo narrador neste roteiro:
+            Extraia somente o texto falado pelo narrador:
 
             {projeto}
 
-            Não inclua títulos, indicações de cena,
-            instruções ou comentários.
+            Não inclua títulos, instruções ou comentários.
             """
 
-            with st.spinner("Preparando a narração..."):
+            with st.spinner("Preparando narração..."):
 
                 narracao = gerar_ia(prompt_narracao)
 
@@ -649,7 +687,6 @@ elif pagina == "Criar vídeos UGC":
 
             st.success("Projeto criado!")
 
-    # Mostrar projeto
     if st.session_state["projeto_video"]:
 
         st.subheader("📝 Seu roteiro")
@@ -712,6 +749,33 @@ elif pagina == "Criar vídeos UGC":
 
         st.divider()
 
+        st.subheader("🎨 Personalização do vídeo")
+
+        estilo_legenda = st.selectbox(
+            "Estilo das legendas",
+            ["TikTok", "Comercial"]
+        )
+
+        tamanho_legenda = st.slider(
+            "Tamanho das letras",
+            min_value=48,
+            max_value=100,
+            value=76,
+            step=4
+        )
+
+        posicao_legenda = st.selectbox(
+            "Posição das legendas",
+            ["Inferior", "Centro", "Superior"]
+        )
+
+        estilo_video = st.selectbox(
+            "Transições das imagens",
+            ["Dinâmico", "Suave", "Simples"]
+        )
+
+        st.divider()
+
         st.subheader("🎵 Música de fundo")
 
         musica = st.file_uploader(
@@ -728,19 +792,9 @@ elif pagina == "Criar vídeos UGC":
             step=0.05
         )
 
-        estilo_video = st.selectbox(
-            "Estilo das transições",
-            [
-                "Dinâmico",
-                "Suave",
-                "Simples"
-            ]
-        )
-
         st.caption(
-            "As legendas serão criadas automaticamente "
-            "com base no texto da narração. A sincronização "
-            "é aproximada."
+            "As legendas acompanham o texto por blocos, "
+            "com sincronização aproximada."
         )
 
         if st.button("🎬 GERAR VÍDEO MP4", type="primary"):
@@ -755,9 +809,7 @@ elif pagina == "Criar vídeos UGC":
 
                 try:
 
-                    with st.spinner(
-                        "Montando seu vídeo com legendas e áudio..."
-                    ):
+                    with st.spinner("Montando seu vídeo profissional..."):
 
                         video = criar_video(
                             imagens=imagens[:5],
@@ -765,7 +817,10 @@ elif pagina == "Criar vídeos UGC":
                             texto=st.session_state["texto_narracao"],
                             musica_bytes=musica.getvalue() if musica else None,
                             volume_musica=volume,
-                            estilo=estilo_video
+                            estilo_video=estilo_video,
+                            estilo_legenda=estilo_legenda,
+                            tamanho_legenda=tamanho_legenda,
+                            posicao_legenda=posicao_legenda
                         )
 
                     st.session_state["video_final"] = video
@@ -839,19 +894,13 @@ elif pagina == "Gerar roteiros":
             Duração: {duracao}
             Estilo: {estilo}
 
-            Inclua:
-            - Gancho.
-            - Desenvolvimento.
-            - Sugestões de cenas.
-            - Narração.
-            - Chamada para ação.
+            Inclua gancho, desenvolvimento,
+            sugestões de cenas, narração e chamada para ação.
 
-            Não invente características, resultados,
-            depoimentos ou experiências com o produto.
+            Não invente características ou resultados.
             """
 
             with st.spinner("Criando roteiro..."):
-
                 roteiro = gerar_ia(prompt)
 
             st.session_state["ultimo_roteiro"] = roteiro
@@ -890,13 +939,11 @@ elif pagina == "Meus projetos":
         )
 
     else:
-
         st.info("Você ainda não criou um projeto nesta sessão.")
 
     if st.session_state["ultimo_roteiro"]:
 
         st.divider()
-
         st.subheader("Último roteiro")
 
         st.markdown(
@@ -906,7 +953,6 @@ elif pagina == "Meus projetos":
     if st.session_state["audio_narracao"]:
 
         st.divider()
-
         st.subheader("Última narração")
 
         st.audio(
@@ -917,7 +963,6 @@ elif pagina == "Meus projetos":
     if st.session_state["video_final"]:
 
         st.divider()
-
         st.subheader("Último vídeo")
 
         st.video(
