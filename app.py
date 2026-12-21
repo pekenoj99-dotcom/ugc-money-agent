@@ -262,7 +262,6 @@ elif pagina == "Criar vídeos UGC":
         placeholder="A narração aparecerá aqui automaticamente...",
         key="texto_narracao"
     )
-
        if st.button("🔊 Gerar áudio"):
         if texto_narracao.strip():
             with st.spinner("Gerando voz..."):
