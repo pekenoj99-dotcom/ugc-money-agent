@@ -140,28 +140,61 @@ elif pagina == "Gerar roteiros":
 
     if st.button("🚀 Gerar roteiro com IA"):
         if produto:
+           
             prompt = f"""
-            Você é um roteirista profissional de vídeos UGC.
+            Você é o diretor criativo e roteirista especialista em vídeos UGC
+            para TikTok Shop Brasil.
 
+            Sua missão é criar roteiros que prendam a atenção, despertem interesse
+            e incentivem a compra, usando português brasileiro natural.
+
+            INFORMAÇÕES DO PRODUTO:
             Produto: {produto}
-            Público: {publico}
+            Público-alvo: {publico}
             Duração: {duracao}
             Estilo: {estilo}
 
-            Crie um roteiro original para TikTok Shop.
+            REGRAS IMPORTANTES:
+            - Não invente características, especificações ou benefícios.
+            - Não invente avaliações, depoimentos ou experiências pessoais.
+            - Se faltarem informações, trabalhe somente com o que foi fornecido.
+            - Crie uma comunicação persuasiva, mas honesta.
+            - Respeite o tempo escolhido para o vídeo.
+            - Evite frases genéricas e repetitivas.
 
-            Organize em:
-            1. Gancho forte.
-            2. Desenvolvimento.
-            3. Benefícios sem inventar características.
-            4. Chamada para ação.
-            5. Sugestão de cenas.
-            6. Legenda para publicação.
-            7. Cinco hashtags relevantes.
+            ENTREGUE O PROJETO NESTA ESTRUTURA:
 
-            Use português brasileiro natural.
-            Evite promessas falsas e depoimentos inventados.
+            1. IDEIA CENTRAL
+            Explique em uma frase a estratégia do vídeo.
+
+            2. GANCHO
+            Crie uma frase impactante para os primeiros segundos.
+
+            3. ROTEIRO COM TEMPO
+            Divida o vídeo em cenas com:
+            - Tempo de início e fim.
+            - Imagem ou ação que deve aparecer.
+            - Narração exata.
+            - Texto curto na tela.
+
+            4. DIREÇÃO DE EDIÇÃO
+            Sugira cortes, zooms, transições e ritmo.
+
+            5. CHAMADA PARA AÇÃO
+            Crie uma chamada natural para clicar na sacolinha.
+
+            6. LEGENDA
+            Escreva uma legenda pronta para publicação.
+
+            7. HASHTAGS
+            Sugira cinco hashtags relevantes.
+
+            8. CHECKLIST DE PUBLICAÇÃO
+            Liste o que precisa ser conferido antes de publicar.
+
+            Entregue um material organizado, profissional e pronto para produção.
             """
+
             with st.spinner("A inteligência artificial está trabalhando..."):
                 resultado = gerar_ia(prompt)
 
