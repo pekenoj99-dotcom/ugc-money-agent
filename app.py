@@ -155,6 +155,7 @@ voz = st.selectbox(
             Produto: {produto}
             Público-alvo: {publico}
             Duração: {duracao}
+            Voz escolhida: {voz}
             Estilo: {estilo}
 
             REGRAS IMPORTANTES:
