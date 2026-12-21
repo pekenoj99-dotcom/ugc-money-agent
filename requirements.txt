@@ -4,3 +4,4 @@ google-genai
 edge-tts
 moviepy>=2.1.2
 pillow
+numpy
