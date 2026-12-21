@@ -122,6 +122,7 @@ elif pagina == "Encontrar produtos":
             st.markdown(gerar_ia(prompt))
 
 
+
 elif pagina == "Criar vídeos UGC":
     st.header("🎬 Criador de vídeos UGC")
 
@@ -169,7 +170,7 @@ elif pagina == "Criar vídeos UGC":
             with st.spinner("Criando projeto..."):
                 resultado = gerar_ia(prompt)
 
-                       st.session_state["projeto_video"] = resultado
+            st.session_state["projeto_video"] = resultado
             st.markdown(resultado)
 
             prompt_narracao = f"""
@@ -193,11 +194,11 @@ elif pagina == "Criar vídeos UGC":
     st.divider()
     st.subheader("🎙️ Gerar narração")
 
-   texto_narracao = st.text_area(
-    "Texto que será narrado",
-    placeholder="A narração aparecerá aqui automaticamente...",
-    key="texto_narracao"
-)
+    texto_narracao = st.text_area(
+        "Texto que será narrado",
+        placeholder="A narração aparecerá aqui automaticamente...",
+        key="texto_narracao"
+    )
 
     if st.button("🔊 Gerar áudio"):
         if texto_narracao.strip():
