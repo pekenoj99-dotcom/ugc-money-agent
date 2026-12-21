@@ -204,13 +204,9 @@ elif pagina == "Gerar roteiros":
         "Estilo de venda",
         ["Persuasivo", "Natural e espontâneo", "Curioso", "Problema e solução"]
     )
-voz = st.selectbox(
-    "Escolha a voz da narração",
-    ["Masculina", "Feminina"]
-)
+
     if st.button("🚀 Gerar roteiro com IA"):
         if produto:
-           
             prompt = f"""
             Você é o diretor criativo e roteirista especialista em vídeos UGC
             para TikTok Shop Brasil.
@@ -222,7 +218,6 @@ voz = st.selectbox(
             Produto: {produto}
             Público-alvo: {publico}
             Duração: {duracao}
-            Voz escolhida: {voz}
             Estilo: {estilo}
 
             REGRAS IMPORTANTES:
