@@ -169,12 +169,14 @@ elif pagina == "Criar vídeos UGC":
             with st.spinner("Criando projeto..."):
                 resultado = gerar_ia(prompt)
 
-            st.session_state["projeto_video"] = resultado
-                        prompt_narracao = f"""
-            Extraia do roteiro abaixo somente as falas que serão narradas.
-            Não inclua títulos, instruções de edição, cenas ou textos de tela.
-            Não invente nem acrescente frases.
-            Retorne apenas o texto da narração.
+                       st.session_state["projeto_video"] = resultado
+            st.markdown(resultado)
+
+            prompt_narracao = f"""
+            Extraia do roteiro abaixo somente as falas
+            que serão narradas.
+            Não inclua títulos ou instruções de edição.
+            Não invente frases.
 
             ROTEIRO:
             {resultado}
@@ -184,7 +186,6 @@ elif pagina == "Criar vídeos UGC":
                 narracao = gerar_ia(prompt_narracao)
 
             st.session_state["texto_narracao"] = narracao
-            st.markdown(resultado)
 
         else:
             st.warning("Preencha o produto e suas informações.")
