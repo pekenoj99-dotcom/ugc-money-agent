@@ -29,6 +29,36 @@ def gerar_ia(prompt):
     except Exception as erro:
         return f"Não consegui gerar o conteúdo. Detalhes: {erro}"
 
+def gerar_audio(texto, voz):
+    vozes = {
+        "Masculina": "pt-BR-AntonioNeural",
+        "Feminina": "pt-BR-FranciscaNeural"
+    }
+
+    arquivo = tempfile.NamedTemporaryFile(
+        suffix=".mp3",
+        delete=False
+    )
+    caminho = arquivo.name
+    arquivo.close()
+
+    try:
+        async def sintetizar():
+            comunicador = edge_tts.Communicate(
+                text=texto,
+                voice=vozes[voz]
+            )
+            await comunicador.save(caminho)
+
+        asyncio.run(sintetizar())
+
+        with open(caminho, "rb") as audio:
+            return audio.read()
+
+    finally:
+        if os.path.exists(caminho):
+            os.remove(caminho)
+
 st.sidebar.title("MENU")
 
 pagina = st.sidebar.radio(
@@ -91,17 +121,28 @@ elif pagina == "Encontrar produtos":
             """
             st.markdown(gerar_ia(prompt))
 
+
 elif pagina == "Criar vídeos UGC":
     st.header("🎬 Criador de vídeos UGC")
 
     produto = st.text_input("Nome do produto")
     descricao = st.text_area("Características e informações reais")
+
     estilo = st.selectbox(
         "Estilo do vídeo",
         ["Demonstração", "Anúncio comercial",
          "Curiosidade", "Problema e solução"]
     )
-    duracao = st.selectbox("Duração", ["15 segundos", "30 segundos", "60 segundos"])
+
+    duracao = st.selectbox(
+        "Duração",
+        ["15 segundos", "30 segundos", "60 segundos"]
+    )
+
+    voz = st.selectbox(
+        "Escolha a voz da narração",
+        ["Masculina", "Feminina"]
+    )
 
     if st.button("Criar projeto de vídeo"):
         if produto and descricao:
@@ -112,6 +153,7 @@ elif pagina == "Criar vídeos UGC":
             Informações: {descricao}
             Estilo: {estilo}
             Duração: {duracao}
+            Voz escolhida: {voz}
 
             Entregue:
             1. Gancho inicial.
@@ -123,12 +165,34 @@ elif pagina == "Criar vídeos UGC":
 
             Não invente testes, resultados ou características.
             """
+
             with st.spinner("Criando projeto..."):
                 resultado = gerar_ia(prompt)
+
             st.session_state["projeto_video"] = resultado
             st.markdown(resultado)
+
         else:
             st.warning("Preencha o produto e suas informações.")
+
+    st.divider()
+    st.subheader("🎙️ Gerar narração")
+
+    texto_narracao = st.text_area(
+        "Texto que será narrado",
+        placeholder="Cole aqui a fala do vídeo..."
+    )
+
+    if st.button("🔊 Gerar áudio"):
+        if texto_narracao.strip():
+            with st.spinner("Gerando voz..."):
+                try:
+                    audio = gerar_audio(texto_narracao, voz)
+                    st.audio(audio, format="audio/mp3")
+                except Exception as erro:
+                    st.error(f"Erro ao gerar áudio: {erro}")
+        else:
+            st.warning("Digite o texto da narração.")
 
 elif pagina == "Gerar roteiros":
     st.header("✍️ Gerador inteligente de roteiros")
