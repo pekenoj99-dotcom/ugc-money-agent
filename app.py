@@ -170,6 +170,20 @@ elif pagina == "Criar vídeos UGC":
                 resultado = gerar_ia(prompt)
 
             st.session_state["projeto_video"] = resultado
+                        prompt_narracao = f"""
+            Extraia do roteiro abaixo somente as falas que serão narradas.
+            Não inclua títulos, instruções de edição, cenas ou textos de tela.
+            Não invente nem acrescente frases.
+            Retorne apenas o texto da narração.
+
+            ROTEIRO:
+            {resultado}
+            """
+
+            with st.spinner("Separando a narração..."):
+                narracao = gerar_ia(prompt_narracao)
+
+            st.session_state["texto_narracao"] = narracao
             st.markdown(resultado)
 
         else:
@@ -178,10 +192,11 @@ elif pagina == "Criar vídeos UGC":
     st.divider()
     st.subheader("🎙️ Gerar narração")
 
-    texto_narracao = st.text_area(
-        "Texto que será narrado",
-        placeholder="Cole aqui a fala do vídeo..."
-    )
+   texto_narracao = st.text_area(
+    "Texto que será narrado",
+    placeholder="A narração aparecerá aqui automaticamente...",
+    key="texto_narracao"
+)
 
     if st.button("🔊 Gerar áudio"):
         if texto_narracao.strip():
