@@ -63,6 +63,58 @@ def gerar_audio(texto, voz):
         if os.path.exists(caminho):
             os.remove(caminho)
 
+def criar_video(imagens, audio_bytes):
+    import tempfile
+    from PIL import Image, ImageOps
+    from moviepy import ImageClip, AudioFileClip, concatenate_videoclips
+
+    with tempfile.TemporaryDirectory() as pasta:
+        caminhos = []
+
+        for i, imagem in enumerate(imagens):
+            caminho = os.path.join(pasta, f"imagem_{i}.jpg")
+
+            foto = Image.open(imagem).convert("RGB")
+            foto = ImageOps.fit(foto, (1080, 1920))
+            foto.save(caminho, quality=90)
+
+            caminhos.append(caminho)
+
+        caminho_audio = os.path.join(pasta, "narracao.mp3")
+
+        with open(caminho_audio, "wb") as arquivo:
+            arquivo.write(audio_bytes)
+
+        audio = AudioFileClip(caminho_audio)
+
+        duracao_cena = audio.duration / len(caminhos)
+
+        clips = [
+            ImageClip(caminho).with_duration(duracao_cena)
+            for caminho in caminhos
+        ]
+
+        video = concatenate_videoclips(clips, method="compose")
+        video = video.with_audio(audio)
+
+        caminho_video = os.path.join(pasta, "video_final.mp4")
+
+        video.write_videofile(
+            caminho_video,
+            fps=24,
+            codec="libx264",
+            audio_codec="aac",
+            logger=None
+        )
+
+        with open(caminho_video, "rb") as arquivo:
+            resultado = arquivo.read()
+
+        video.close()
+        audio.close()
+
+        return resultado
+
 st.sidebar.title("MENU")
 
 pagina = st.sidebar.radio(
