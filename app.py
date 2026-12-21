@@ -1,5 +1,6 @@
 
 import streamlit as st
+from google import genai
 
 st.set_page_config(
     page_title="UGC Money Agent",
@@ -10,7 +11,23 @@ st.set_page_config(
 st.title("🚀 UGC MONEY AGENT")
 st.caption("Sua central inteligente de criação e vendas online")
 
+@st.cache_resource
+def conectar_ia():
+    return genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+
+def gerar_ia(prompt):
+    try:
+        client = conectar_ia()
+        resposta = client.models.generate_content(
+            model="gemini-3.8-flash",
+            contents=prompt
+        )
+        return resposta.text
+    except Exception as erro:
+        return f"Não consegui gerar o conteúdo. Detalhes: {erro}"
+
 st.sidebar.title("MENU")
+
 pagina = st.sidebar.radio(
     "Escolha uma ferramenta:",
     [
@@ -24,66 +41,150 @@ pagina = st.sidebar.radio(
 
 if pagina == "Painel inicial":
     st.header("Bem-vindo ao seu agente!")
-    st.write("Vamos transformar oportunidades em conteúdo e vendas.")
+    st.write("Sua central de produção de conteúdo e oportunidades digitais.")
 
     col1, col2, col3 = st.columns(3)
     col1.metric("Investimento inicial", "R$ 0")
     col2.metric("Vídeos produzidos", "0")
     col3.metric("Vendas registradas", "0")
 
-    st.info("Primeiro objetivo: encontrar um produto e produzir nosso primeiro vídeo.")
+    st.info("Primeira missão: encontrar um produto e criar seu primeiro vídeo.")
 
 elif pagina == "Encontrar produtos":
-    st.header("🔎 Pesquisa de produtos")
-    st.write("Prepare os critérios para encontrar produtos com potencial de venda.")
+    st.header("🔎 Encontrar produtos")
 
-    nicho = st.text_input("Qual categoria deseja pesquisar?", "Acessórios para celular")
-    preco = st.number_input("Preço máximo do produto (R$)", min_value=0.0, value=100.0)
+    nicho = st.text_input(
+        "Qual categoria deseja analisar?",
+        "Acessórios para celular"
+    )
 
-    if st.button("Pesquisar oportunidades"):
-        st.info("A pesquisa automática será conectada nesta próxima etapa.")
-        st.write("Categoria:", nicho)
-        st.write("Preço máximo: R$", preco)
+    preco = st.number_input(
+        "Preço máximo em reais",
+        min_value=0.0,
+        value=100.0
+    )
+
+    if st.button("Analisar oportunidades"):
+        with st.spinner("Analisando oportunidades..."):
+            prompt = f"""
+            Você é um especialista em comércio eletrônico e TikTok Shop.
+
+            Analise oportunidades de produtos para afiliados no Brasil.
+
+            Categoria: {nicho}
+            Preço máximo: R$ {preco}
+
+            Apresente 5 ideias de produtos.
+            Para cada um, avalie:
+            - Público comprador
+            - Problema que resolve
+            - Potencial de conteúdo UGC
+            - Concorrência provável
+            - Possíveis argumentos de venda
+            - Riscos
+
+            Não invente dados de vendas, comissões ou tendências.
+            Identifique o que precisa ser confirmado em pesquisa real.
+            """
+            st.markdown(gerar_ia(prompt))
 
 elif pagina == "Criar vídeos UGC":
     st.header("🎬 Criador de vídeos UGC")
 
     produto = st.text_input("Nome do produto")
-    descricao = st.text_area("Informações sobre o produto")
-
+    descricao = st.text_area("Características e informações reais")
     estilo = st.selectbox(
         "Estilo do vídeo",
-        ["Demonstração", "Anúncio comercial", "Curiosidade", "Problema e solução"]
+        ["Demonstração", "Anúncio comercial",
+         "Curiosidade", "Problema e solução"]
     )
+    duracao = st.selectbox("Duração", ["15 segundos", "30 segundos", "60 segundos"])
 
-    if st.button("Preparar vídeo"):
-        if produto:
-            st.session_state["produto"] = produto
-            st.session_state["descricao"] = descricao
-            st.session_state["estilo"] = estilo
-            st.success("Produto registrado para produção!")
+    if st.button("Criar projeto de vídeo"):
+        if produto and descricao:
+            prompt = f"""
+            Crie um projeto de vídeo UGC para TikTok Shop.
+
+            Produto: {produto}
+            Informações: {descricao}
+            Estilo: {estilo}
+            Duração: {duracao}
+
+            Entregue:
+            1. Gancho inicial.
+            2. Roteiro com cenas.
+            3. Narração.
+            4. Textos na tela.
+            5. Sugestões de imagens e cenas.
+            6. Chamada para ação.
+
+            Não invente testes, resultados ou características.
+            """
+            with st.spinner("Criando projeto..."):
+                resultado = gerar_ia(prompt)
+            st.session_state["projeto_video"] = resultado
+            st.markdown(resultado)
         else:
-            st.warning("Informe o nome do produto.")
+            st.warning("Preencha o produto e suas informações.")
 
 elif pagina == "Gerar roteiros":
-    st.header("✍️ Gerador de roteiros")
-    produto = st.text_input("Produto para o roteiro")
+    st.header("✍️ Gerador inteligente de roteiros")
 
-    if st.button("Gerar roteiro"):
+    produto = st.text_input("Qual produto deseja vender?")
+    publico = st.text_input("Público-alvo", "Pessoas que procuram praticidade")
+    duracao = st.selectbox("Duração", ["15 segundos", "30 segundos", "60 segundos"])
+    estilo = st.selectbox(
+        "Estilo de venda",
+        ["Persuasivo", "Natural e espontâneo", "Curioso", "Problema e solução"]
+    )
+
+    if st.button("🚀 Gerar roteiro com IA"):
         if produto:
-            st.text_area(
-                "Roteiro inicial",
-                f"Você já conhece {produto}?\n\n"
-                "Imagine encontrar uma solução prática para o seu dia a dia.\n\n"
-                "Conheça os detalhes desse produto e veja se ele combina com você!",
-                height=200
+            prompt = f"""
+            Você é um roteirista profissional de vídeos UGC.
+
+            Produto: {produto}
+            Público: {publico}
+            Duração: {duracao}
+            Estilo: {estilo}
+
+            Crie um roteiro original para TikTok Shop.
+
+            Organize em:
+            1. Gancho forte.
+            2. Desenvolvimento.
+            3. Benefícios sem inventar características.
+            4. Chamada para ação.
+            5. Sugestão de cenas.
+            6. Legenda para publicação.
+            7. Cinco hashtags relevantes.
+
+            Use português brasileiro natural.
+            Evite promessas falsas e depoimentos inventados.
+            """
+            with st.spinner("A inteligência artificial está trabalhando..."):
+                resultado = gerar_ia(prompt)
+
+            st.markdown("### Seu roteiro")
+            st.markdown(resultado)
+            st.session_state["ultimo_roteiro"] = resultado
+
+            st.download_button(
+                "Baixar roteiro",
+                resultado,
+                file_name="roteiro_ugc.txt"
             )
         else:
-            st.warning("Digite o produto.")
+            st.warning("Digite o nome do produto.")
 
 elif pagina == "Meus projetos":
     st.header("📁 Meus projetos")
-    st.write("Seus vídeos e campanhas aparecerão aqui nas próximas versões.")
+
+    if "ultimo_roteiro" in st.session_state:
+        st.subheader("Último roteiro criado")
+        st.markdown(st.session_state["ultimo_roteiro"])
+    else:
+        st.info("Seus projetos aparecerão aqui durante esta sessão.")
 
 st.divider()
-st.caption("UGC MONEY AGENT | Versão 1.0")
+st.caption("UGC MONEY AGENT | Versão 1.1")
