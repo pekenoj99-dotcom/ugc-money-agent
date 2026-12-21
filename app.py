@@ -200,7 +200,14 @@ elif pagina == "Criar vídeos UGC":
         "Escolha a voz da narração",
         ["Masculina", "Feminina"]
     )
+    st.divider()
+    st.subheader("🖼️ Imagens do produto")
 
+    imagens_produto = st.file_uploader(
+        "Envie as imagens que aparecerão no vídeo",
+        type=["jpg", "jpeg", "png"],
+        accept_multiple_files=True
+    )
     if st.button("Criar projeto de vídeo"):
         if produto and descricao:
             prompt = f"""
