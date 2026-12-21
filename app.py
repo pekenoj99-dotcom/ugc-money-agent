@@ -137,7 +137,10 @@ elif pagina == "Gerar roteiros":
         "Estilo de venda",
         ["Persuasivo", "Natural e espontâneo", "Curioso", "Problema e solução"]
     )
-
+voz = st.selectbox(
+    "Escolha a voz da narração",
+    ["Masculina", "Feminina"]
+)
     if st.button("🚀 Gerar roteiro com IA"):
         if produto:
            
