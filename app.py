@@ -263,11 +263,11 @@ elif pagina == "Criar vídeos UGC":
         key="texto_narracao"
     )
 
-    if st.button("🔊 Gerar áudio"):
+       if st.button("🔊 Gerar áudio"):
         if texto_narracao.strip():
             with st.spinner("Gerando voz..."):
                 try:
-                                        audio = gerar_audio(texto_narracao, voz)
+                    audio = gerar_audio(texto_narracao, voz)
                     st.session_state["audio_narracao"] = audio
                     st.audio(audio, format="audio/mp3")
                 except Exception as erro:
